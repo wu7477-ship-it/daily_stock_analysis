@@ -195,6 +195,61 @@ def _patch():
     except Exception as e:  # noqa: BLE001
         print(f"[tw_run] 報告存檔修補失敗: {e}")
 
+    # 7) Telegram 圖片模式：轉圖片前先轉繁體（文字訊息已在 5) 處理）
+    try:
+        from src import md2img as _m2i
+        _orig_m2i = _m2i.markdown_to_image
+
+        def _tw_deep(obj):
+            if isinstance(obj, str):
+                return to_tw(obj)
+            if isinstance(obj, dict):
+                return {k: _tw_deep(v) for k, v in obj.items()}
+            if isinstance(obj, list):
+                return [_tw_deep(v) for v in obj]
+            return obj
+
+        def markdown_to_image(markdown_text, *a, **kw):
+            payload = kw.get("structured_payload")
+            if payload is not None:
+                try:
+                    kw["structured_payload"] = _tw_deep(dict(payload))
+                except Exception:  # noqa: BLE001
+                    pass
+            return _orig_m2i(to_tw(markdown_text), *a, **kw)
+        _m2i.markdown_to_image = markdown_to_image
+    except Exception as e:  # noqa: BLE001
+        print(f"[tw_run] 圖片繁體修補失敗: {e}")
+
+    # 8) Telegram 拒收圖片（例如報告太長、尺寸超限）時，改用檔案傳同一張圖
+    try:
+        import requests as _rq
+        from src.notification_sender import telegram_sender as _ts
+        _orig_p = _ts.TelegramSender._send_telegram_photo
+
+        def _send_telegram_photo(self, image_bytes, *a, **kw):
+            if _orig_p(self, image_bytes, *a, **kw):
+                return True
+            try:
+                cfg = self._telegram_config
+                data = {"chat_id": cfg["chat_id"]}
+                if cfg.get("message_thread_id"):
+                    data["message_thread_id"] = cfg["message_thread_id"]
+                r = _rq.post(
+                    f"https://api.telegram.org/bot{cfg['bot_token']}/sendDocument",
+                    data=data,
+                    files={"document": ("report.png", image_bytes, "image/png")},
+                    timeout=60,
+                )
+                ok = r.status_code == 200 and r.json().get("ok")
+                print(f"[tw_run] 圖片改用檔案傳送：{'成功' if ok else '失敗'}")
+                return bool(ok)
+            except Exception as e:  # noqa: BLE001
+                print(f"[tw_run] 圖片改用檔案傳送失敗: {e}")
+                return False
+        _ts.TelegramSender._send_telegram_photo = _send_telegram_photo
+    except Exception as e:  # noqa: BLE001
+        print(f"[tw_run] Telegram 圖片備援修補失敗: {e}")
 
 if __name__ == "__main__":
     _load_names()
