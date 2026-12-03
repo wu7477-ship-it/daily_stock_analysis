@@ -60,9 +60,11 @@ jobs:
           pip install -r requirements.txt
           pip install opencc-python-reimplemented
           python -c "import futu; print('✅ futu SDK import OK')"
-          # Telegram 報告轉圖片：轉圖工具＋中文／emoji 字型
-          sudo apt-get update
-          sudo apt-get install -y wkhtmltopdf fonts-noto-cjk fonts-noto-color-emoji
+          # Telegram 報告轉圖片：Playwright Chromium＋中文／emoji 字型
+          # （runner 已是 Ubuntu 26.04，沒有 wkhtmltopdf；安裝失敗不擋分析，Telegram 會退回文字）
+          sudo apt-get update || true
+          sudo apt-get install -y fonts-noto-cjk fonts-noto-color-emoji || true
+          (npm install -g playwright@1.49.1 && playwright install chromium) || echo "⚠️ Playwright 安裝失敗，Telegram 會改傳文字"
       
       - name: 先處理 Telegram 的 /add /del 指令
         continue-on-error: true
@@ -378,7 +380,9 @@ jobs:
           TELEGRAM_MESSAGE_THREAD_ID: ${{ secrets.TELEGRAM_MESSAGE_THREAD_ID }}
           # Telegram 報告改傳圖片（表格排好版）；超過字數上限會改回文字
           MARKDOWN_TO_IMAGE_CHANNELS: ${{ vars.MARKDOWN_TO_IMAGE_CHANNELS || 'telegram' }}
-          MD2IMG_ENGINE: ${{ vars.MD2IMG_ENGINE || 'wkhtmltoimage' }}
+          MD2IMG_ENGINE: ${{ vars.MD2IMG_ENGINE || 'playwright' }}
+          # 圖片底部署名（不設會顯示原作者的小紅書帳號與 QR code）
+          SHARE_IMAGE_XIAOHONGSHU_HANDLE: ${{ vars.SHARE_IMAGE_XIAOHONGSHU_HANDLE || '臺股分析' }}
           MARKDOWN_TO_IMAGE_MAX_CHARS: ${{ vars.MARKDOWN_TO_IMAGE_MAX_CHARS || '15000' }}
           
           # 方式四：郵件
